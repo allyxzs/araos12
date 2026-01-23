@@ -14,6 +14,8 @@ import asyncio
 import json
 from openai import OpenAI
 import httpx
+import base64
+import urllib.parse
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -29,8 +31,12 @@ openai_client = OpenAI(
     base_url="https://api.emergentmethods.ai/v1"
 )
 
+# FOFA Credentials
+FOFA_EMAIL = os.environ.get('FOFA_EMAIL', '')
+FOFA_API_KEY = os.environ.get('FOFA_API_KEY', '')
+
 # Create the main app
-app = FastAPI(title="ARAOS 2.0 ULTRA", version="2.0.0")
+app = FastAPI(title="ARAOS 12", version="12.0.0")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
@@ -57,7 +63,7 @@ class ChatMessage(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     session_id: str
-    role: str  # 'user' or 'assistant'
+    role: str
     content: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     sentiment: Optional[str] = None
@@ -81,15 +87,15 @@ class CodeExecuteRequest(BaseModel):
 class CodeAnalyzeRequest(BaseModel):
     code: str
     language: str
-    analysis_type: str = "general"  # general, performance, security, refactor
+    analysis_type: str = "general"
 
 class AutomationRule(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
-    condition_type: str  # cpu_usage, memory_usage, disk_usage, process_count
+    condition_type: str
     condition_value: float
-    action_type: str  # notify, clean_temp, kill_process, restart_service
+    action_type: str
     action_params: Optional[Dict] = None
     enabled: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -106,23 +112,12 @@ class AutomationRuleCreate(BaseModel):
 class SystemAlert(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    type: str  # warning, critical, info
+    type: str
     title: str
     message: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     resolved: bool = False
     rule_id: Optional[str] = None
-
-class SystemMetricHistory(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    cpu_usage: float
-    memory_usage: float
-    disk_usage: float
-    network_sent: float
-    network_recv: float
-    process_count: int
 
 class AICodeAssistRequest(BaseModel):
     prompt: str
@@ -133,13 +128,34 @@ class SettingsModel(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     theme: str = "dark"
-    primary_color: str = "#6a5af9"
-    secondary_color: str = "#d66efd"
-    accent_color: str = "#4cc9f0"
+    primary_color: str = "#00ff00"
+    secondary_color: str = "#00cc00"
+    accent_color: str = "#00ff88"
+    background_color: str = "#000000"
     language: str = "portuguese"
     ai_model: str = "gpt-4o-mini"
     performance_mode: bool = True
     notifications_enabled: bool = True
+
+# ===================== FOFA MODELS =====================
+
+class FOFASearchRequest(BaseModel):
+    query: str
+    page: int = 1
+    size: int = 100
+    fields: str = "host,ip,port,protocol,country,city,server,title,banner"
+
+class FOFAHostRequest(BaseModel):
+    host: str
+
+class FOFAScanResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    query: str
+    results: List[Dict]
+    total: int
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    scan_type: str = "search"
 
 # ===================== SYSTEM MONITORING =====================
 
@@ -150,18 +166,15 @@ class SystemMonitor:
         self.alerts: List[Dict] = []
         
     def get_system_info(self) -> Dict:
-        """Get comprehensive system information"""
         cpu_percent = psutil.cpu_percent(interval=0.1)
         memory = psutil.virtual_memory()
         disk = psutil.disk_usage('/')
         net_io = psutil.net_io_counters()
         
-        # CPU details
         cpu_freq = psutil.cpu_freq()
         cpu_cores = psutil.cpu_count(logical=False) or 1
         cpu_threads = psutil.cpu_count(logical=True) or 1
         
-        # Process info
         processes = []
         for proc in psutil.process_iter(['pid', 'name', 'cpu_percent', 'memory_percent']):
             try:
@@ -176,11 +189,9 @@ class SystemMonitor:
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 pass
         
-        # Sort by CPU usage
         processes.sort(key=lambda x: x['cpu'], reverse=True)
         top_processes = processes[:10]
         
-        # Boot time and uptime
         boot_time = psutil.boot_time()
         uptime_seconds = datetime.now().timestamp() - boot_time
         uptime_str = str(timedelta(seconds=int(uptime_seconds)))
@@ -219,7 +230,6 @@ class SystemMonitor:
             'timestamp': datetime.now(timezone.utc).isoformat()
         }
         
-        # Store in history
         self.history.append({
             'timestamp': datetime.now(timezone.utc).isoformat(),
             'cpu': cpu_percent,
@@ -238,18 +248,15 @@ class SystemMonitor:
         return self.history
     
     def predict_usage(self) -> Dict:
-        """Predict future resource usage based on trends"""
         if len(self.history) < 10:
             return {'cpu': 0, 'memory': 0, 'disk': 0}
         
         recent = self.history[-10:]
         
-        # Simple linear prediction
         cpu_trend = sum(h['cpu'] for h in recent) / len(recent)
         memory_trend = sum(h['memory'] for h in recent) / len(recent)
         disk_trend = sum(h['disk'] for h in recent) / len(recent)
         
-        # Calculate slope for prediction
         cpu_values = [h['cpu'] for h in recent]
         memory_values = [h['memory'] for h in recent]
         
@@ -266,6 +273,153 @@ class SystemMonitor:
 
 system_monitor = SystemMonitor()
 
+# ===================== FOFA ENGINE =====================
+
+class FOFAEngine:
+    def __init__(self):
+        self.base_url = "https://fofa.info/api/v1"
+        self.email = FOFA_EMAIL
+        self.api_key = FOFA_API_KEY
+        self.scan_history: List[Dict] = []
+        
+    def _encode_query(self, query: str) -> str:
+        return base64.b64encode(query.encode()).decode()
+    
+    async def search(self, query: str, page: int = 1, size: int = 100, fields: str = "host,ip,port,protocol,country,city,server,title,banner") -> Dict:
+        """Execute FOFA search query"""
+        if not self.email or not self.api_key:
+            return {"error": "FOFA credentials not configured", "results": [], "total": 0}
+        
+        encoded_query = self._encode_query(query)
+        
+        params = {
+            "email": self.email,
+            "key": self.api_key,
+            "qbase64": encoded_query,
+            "page": page,
+            "size": min(size, 10000),
+            "fields": fields
+        }
+        
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.get(f"{self.base_url}/search/all", params=params)
+                data = response.json()
+                
+                if data.get("error"):
+                    return {"error": data.get("errmsg", "Unknown error"), "results": [], "total": 0}
+                
+                # Parse results
+                results = []
+                field_list = fields.split(",")
+                
+                for item in data.get("results", []):
+                    result = {}
+                    for i, field in enumerate(field_list):
+                        if i < len(item):
+                            result[field] = item[i]
+                    results.append(result)
+                
+                scan_result = {
+                    "query": query,
+                    "results": results,
+                    "total": data.get("size", 0),
+                    "page": page,
+                    "timestamp": datetime.now(timezone.utc).isoformat()
+                }
+                
+                # Store in history
+                self.scan_history.append(scan_result)
+                if len(self.scan_history) > 100:
+                    self.scan_history = self.scan_history[-100:]
+                
+                # Save to database
+                try:
+                    await db.fofa_scans.insert_one({
+                        "id": str(uuid.uuid4()),
+                        **scan_result
+                    })
+                except Exception as e:
+                    logger.error(f"DB Error saving FOFA scan: {e}")
+                
+                return scan_result
+                
+        except Exception as e:
+            logger.error(f"FOFA search error: {e}")
+            return {"error": str(e), "results": [], "total": 0}
+    
+    async def get_host_info(self, host: str) -> Dict:
+        """Get detailed information about a specific host"""
+        if not self.email or not self.api_key:
+            return {"error": "FOFA credentials not configured"}
+        
+        params = {
+            "email": self.email,
+            "key": self.api_key,
+            "host": host,
+            "detail": "true"
+        }
+        
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.get(f"{self.base_url}/host/{host}", params=params)
+                return response.json()
+        except Exception as e:
+            logger.error(f"FOFA host info error: {e}")
+            return {"error": str(e)}
+    
+    async def get_stats(self, query: str) -> Dict:
+        """Get statistics for a query"""
+        if not self.email or not self.api_key:
+            return {"error": "FOFA credentials not configured"}
+        
+        encoded_query = self._encode_query(query)
+        
+        params = {
+            "email": self.email,
+            "key": self.api_key,
+            "qbase64": encoded_query,
+            "fields": "country,city,protocol,port,server"
+        }
+        
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.get(f"{self.base_url}/search/stats", params=params)
+                return response.json()
+        except Exception as e:
+            logger.error(f"FOFA stats error: {e}")
+            return {"error": str(e)}
+    
+    def get_query_templates(self) -> List[Dict]:
+        """Return common FOFA query templates"""
+        return [
+            {"name": "Apache Servers", "query": 'server="Apache"', "description": "Find Apache web servers"},
+            {"name": "Nginx Servers", "query": 'server="nginx"', "description": "Find Nginx web servers"},
+            {"name": "SSH Services", "query": 'protocol="ssh"', "description": "Find SSH services"},
+            {"name": "MySQL Databases", "query": 'protocol="mysql"', "description": "Find MySQL databases"},
+            {"name": "FTP Servers", "query": 'protocol="ftp"', "description": "Find FTP servers"},
+            {"name": "RDP Services", "query": 'protocol="rdp"', "description": "Find Remote Desktop services"},
+            {"name": "Webcams", "query": 'title="webcam" || title="camera"', "description": "Find webcams"},
+            {"name": "Routers", "query": 'title="router" || body="router"', "description": "Find routers"},
+            {"name": "Jenkins", "query": 'title="Dashboard [Jenkins]"', "description": "Find Jenkins servers"},
+            {"name": "Elasticsearch", "query": 'protocol="elastic" || port="9200"', "description": "Find Elasticsearch"},
+            {"name": "MongoDB", "query": 'protocol="mongodb" || port="27017"', "description": "Find MongoDB databases"},
+            {"name": "Redis", "query": 'protocol="redis" || port="6379"', "description": "Find Redis servers"},
+            {"name": "Kubernetes", "query": 'port="6443" || port="10250"', "description": "Find Kubernetes clusters"},
+            {"name": "Docker API", "query": 'port="2375" || port="2376"', "description": "Find Docker APIs"},
+            {"name": "VNC Servers", "query": 'protocol="vnc"', "description": "Find VNC servers"},
+            {"name": "Telnet", "query": 'protocol="telnet"', "description": "Find Telnet services"},
+            {"name": "SMTP Servers", "query": 'protocol="smtp"', "description": "Find SMTP mail servers"},
+            {"name": "DNS Servers", "query": 'protocol="dns"', "description": "Find DNS servers"},
+            {"name": "Industrial Control", "query": 'protocol="modbus" || protocol="s7"', "description": "Find ICS/SCADA systems"},
+            {"name": "IP Cameras", "query": 'title="IP Camera" || body="ipcam"', "description": "Find IP cameras"},
+        ]
+    
+    def get_scan_history(self) -> List[Dict]:
+        return self.scan_history
+
+fofa_engine = FOFAEngine()
+
 # ===================== AI CHATBOT =====================
 
 class AIAssistant:
@@ -274,7 +428,6 @@ class AIAssistant:
         self.max_context = 20
         
     async def analyze_sentiment(self, text: str) -> str:
-        """Analyze sentiment of text"""
         positive_words = ['bom', 'ótimo', 'excelente', 'obrigado', 'ajuda', 'funciona', 'legal', 'incrível', 'perfeito']
         negative_words = ['ruim', 'erro', 'problema', 'bug', 'lento', 'travou', 'falha', 'não funciona', 'péssimo']
         
@@ -289,11 +442,9 @@ class AIAssistant:
         return 'neutral'
     
     async def generate_suggestions(self, message: str, system_info: Dict) -> List[str]:
-        """Generate contextual suggestions"""
         suggestions = []
         message_lower = message.lower()
         
-        # CPU related
         if 'cpu' in message_lower or 'processador' in message_lower:
             if system_info.get('cpu', {}).get('usage', 0) > 80:
                 suggestions.append("Fechar processos em segundo plano")
@@ -301,7 +452,6 @@ class AIAssistant:
             else:
                 suggestions.append("Monitorar uso de CPU em tempo real")
         
-        # Memory related
         if 'memória' in message_lower or 'ram' in message_lower:
             if system_info.get('memory', {}).get('percent', 0) > 80:
                 suggestions.append("Limpar cache do sistema")
@@ -309,48 +459,38 @@ class AIAssistant:
             else:
                 suggestions.append("Ver uso de memória por processo")
         
-        # Disk related
-        if 'disco' in message_lower or 'espaço' in message_lower:
-            suggestions.append("Analisar arquivos grandes")
-            suggestions.append("Limpar arquivos temporários")
+        if 'fofa' in message_lower or 'scan' in message_lower or 'busca' in message_lower:
+            suggestions.append("Abrir aba F22 para mapeamento")
+            suggestions.append("Buscar servidores vulneráveis")
         
-        # Code related
-        if 'código' in message_lower or 'programar' in message_lower or 'python' in message_lower:
-            suggestions.append("Abrir IDE integrado")
-            suggestions.append("Ver templates de código")
-        
-        # Default suggestions
         if not suggestions:
             suggestions = [
                 "Ver status do sistema",
                 "Configurar automação",
-                "Abrir assistente de código"
+                "Abrir F22 para mapeamento"
             ]
         
         return suggestions[:3]
     
     async def chat(self, session_id: str, message: str, system_context: Dict = None) -> Dict:
-        """Process chat message and generate AI response"""
-        # Get or create conversation history
         if session_id not in self.conversation_cache:
             self.conversation_cache[session_id] = []
         
         history = self.conversation_cache[session_id]
-        
-        # Build system message with context
         system_info = system_monitor.get_system_info()
-        system_message = f"""Você é o ARAOS 2.0 ULTRA, um assistente de sistema operacional extremamente avançado e inteligente.
+        
+        system_message = f"""Você é o ARAOS 12, um sistema operacional de inteligência artificial extremamente avançado.
         
 Suas capacidades incluem:
 - Monitoramento de sistema em tempo real (CPU: {system_info['cpu']['usage']:.1f}%, Memória: {system_info['memory']['percent']:.1f}%, Disco: {system_info['disk']['percent']:.1f}%)
 - Assistência em programação com IDE integrado
 - Automação de tarefas e alertas inteligentes
+- Sistema F22 de mapeamento de infraestrutura com FOFA
 - Análise preditiva de recursos
-- Comandos por voz e texto
 
 Diretrizes:
 - Responda sempre em português brasileiro
-- Seja prestativo, preciso e amigável
+- Seja prestativo, preciso e técnico quando necessário
 - Use informações do sistema quando relevante
 - Sugira ações proativas quando detectar problemas
 - Mantenha respostas concisas mas úteis
@@ -362,18 +502,14 @@ Status atual do sistema:
 - Processos ativos: {system_info['processes']['total']}
 - Uptime: {system_info['uptime']}"""
 
-        # Build messages for API
         messages = [{"role": "system", "content": system_message}]
         
-        # Add conversation history
         for msg in history[-self.max_context:]:
             messages.append({"role": msg['role'], "content": msg['content']})
         
-        # Add current message
         messages.append({"role": "user", "content": message})
         
         try:
-            # Call OpenAI API via Emergent
             response = openai_client.chat.completions.create(
                 model="gpt-4o-mini",
                 messages=messages,
@@ -386,8 +522,7 @@ Status atual do sistema:
             
         except Exception as e:
             logger.error(f"AI API Error: {e}")
-            # Fallback response
-            ai_response = f"""Olá! Sou o ARAOS 2.0 ULTRA. 
+            ai_response = f"""Olá! Sou o ARAOS 12. 
 
 Aqui está o status atual do seu sistema:
 - CPU: {system_info['cpu']['usage']:.1f}%
@@ -397,21 +532,15 @@ Aqui está o status atual do seu sistema:
 Como posso ajudar você hoje?"""
             tokens_used = 0
         
-        # Analyze sentiment
         sentiment = await self.analyze_sentiment(message)
-        
-        # Generate suggestions
         suggestions = await self.generate_suggestions(message, system_info)
         
-        # Update history
         history.append({"role": "user", "content": message})
         history.append({"role": "assistant", "content": ai_response})
         
-        # Trim history if too long
         if len(history) > self.max_context * 2:
             self.conversation_cache[session_id] = history[-self.max_context * 2:]
         
-        # Save to database
         try:
             await db.chat_messages.insert_one({
                 'id': str(uuid.uuid4()),
@@ -461,42 +590,31 @@ class CodeAssistant:
     
     def method_name(self):
         return self.param1''',
-                'api_request': '''import requests
+                'fofa_scanner': '''import requests
+import base64
 
-response = requests.get("https://api.example.com/data")
-if response.status_code == 200:
-    data = response.json()
-    print(data)
-else:
-    print(f"Error: {response.status_code}")''',
-                'fastapi_endpoint': '''from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+def fofa_search(query, email, api_key):
+    """Search FOFA for hosts"""
+    encoded = base64.b64encode(query.encode()).decode()
+    url = f"https://fofa.info/api/v1/search/all"
+    params = {
+        "email": email,
+        "key": api_key,
+        "qbase64": encoded,
+        "size": 100
+    }
+    response = requests.get(url, params=params)
+    return response.json()
 
-router = APIRouter()
-
-class ItemCreate(BaseModel):
-    name: str
-    value: float
-
-@router.post("/items")
-async def create_item(item: ItemCreate):
-    # Your logic here
-    return {"id": 1, **item.model_dump()}'''
+# Example usage
+results = fofa_search('server="nginx"', "email@example.com", "your_api_key")
+print(f"Found {results.get('size', 0)} results")'''
             },
             'javascript': {
                 'hello_world': 'console.log("Hello, World!");',
                 'function': '''function functionName(param1, param2) {
     const result = param1 + param2;
     return result;
-}''',
-                'class': '''class ClassName {
-    constructor(param1) {
-        this.param1 = param1;
-    }
-    
-    methodName() {
-        return this.param1;
-    }
 }''',
                 'fetch_api': '''async function fetchData() {
     try {
@@ -506,29 +624,11 @@ async def create_item(item: ItemCreate):
     } catch (error) {
         console.error("Error:", error);
     }
-}''',
-                'react_component': '''import React, { useState, useEffect } from 'react';
-
-const ComponentName = () => {
-    const [data, setData] = useState(null);
-    
-    useEffect(() => {
-        // Fetch data or side effects
-    }, []);
-    
-    return (
-        <div>
-            <h1>Component Title</h1>
-        </div>
-    );
-};
-
-export default ComponentName;'''
+}'''
             }
         }
     
     async def analyze_code(self, code: str, language: str, analysis_type: str) -> Dict:
-        """Analyze code using AI"""
         prompts = {
             'general': f"Analise este código {language} e forneça feedback geral sobre qualidade, legibilidade e possíveis melhorias:",
             'performance': f"Analise este código {language} focando em performance. Identifique gargalos e sugira otimizações:",
@@ -551,16 +651,11 @@ export default ComponentName;'''
             
             analysis = response.choices[0].message.content
             
-            # Extract issues (simple heuristic)
             issues = []
             lines = code.split('\n')
             for i, line in enumerate(lines, 1):
                 if len(line) > 120:
                     issues.append({'line': i, 'type': 'warning', 'message': 'Linha muito longa (>120 caracteres)'})
-                if '  ' in line and language == 'python':
-                    pass  # Allow multiple spaces in Python
-                if line.strip().startswith('#') and len(line.strip()) < 5:
-                    issues.append({'line': i, 'type': 'info', 'message': 'Comentário muito curto'})
             
             return {
                 'analysis': analysis,
@@ -581,7 +676,6 @@ export default ComponentName;'''
             }
     
     async def assist_code(self, prompt: str, code_context: str, language: str) -> Dict:
-        """AI code assistance"""
         system_prompt = f"""Você é um assistente de programação expert em {language}.
 Ajude o usuário com código limpo, eficiente e bem documentado.
 Sempre explique o código quando solicitado.
@@ -612,7 +706,6 @@ Responda em português."""
             return {'response': f'Erro: {str(e)}', 'language': language}
     
     def get_templates(self, language: str) -> Dict:
-        """Get code templates for a language"""
         return self.templates.get(language.lower(), {})
 
 code_assistant = CodeAssistant()
@@ -625,7 +718,6 @@ class AutomationEngine:
         self.running = False
     
     async def load_rules(self):
-        """Load rules from database"""
         try:
             rules = await db.automation_rules.find({}, {"_id": 0}).to_list(100)
             self.rules = [AutomationRule(**r) for r in rules]
@@ -633,7 +725,6 @@ class AutomationEngine:
             logger.error(f"Failed to load rules: {e}")
     
     async def add_rule(self, rule: AutomationRuleCreate) -> AutomationRule:
-        """Add a new automation rule"""
         new_rule = AutomationRule(**rule.model_dump())
         doc = new_rule.model_dump()
         doc['created_at'] = doc['created_at'].isoformat()
@@ -642,13 +733,11 @@ class AutomationEngine:
         return new_rule
     
     async def delete_rule(self, rule_id: str) -> bool:
-        """Delete an automation rule"""
         result = await db.automation_rules.delete_one({'id': rule_id})
         self.rules = [r for r in self.rules if r.id != rule_id]
         return result.deleted_count > 0
     
     async def check_rules(self, system_info: Dict) -> List[SystemAlert]:
-        """Check all rules against current system state"""
         alerts = []
         
         for rule in self.rules:
@@ -680,11 +769,9 @@ class AutomationEngine:
                 )
                 alerts.append(alert)
                 
-                # Update rule
                 rule.triggered_count += 1
                 rule.last_triggered = datetime.now(timezone.utc)
                 
-                # Save alert
                 alert_doc = alert.model_dump()
                 alert_doc['timestamp'] = alert_doc['timestamp'].isoformat()
                 await db.system_alerts.insert_one(alert_doc)
@@ -697,7 +784,7 @@ automation_engine = AutomationEngine()
 
 @api_router.get("/")
 async def root():
-    return {"message": "ARAOS 2.0 ULTRA - Sistema Operacional com IA", "version": "2.0.0"}
+    return {"message": "ARAOS 12 - Sistema de Inteligência Artificial", "version": "12.0.0"}
 
 @api_router.post("/status", response_model=StatusCheck)
 async def create_status_check(input: StatusCheckCreate):
@@ -719,23 +806,19 @@ async def get_status_checks():
 # System Monitoring Routes
 @api_router.get("/system/info")
 async def get_system_info():
-    """Get current system information"""
     return system_monitor.get_system_info()
 
 @api_router.get("/system/history")
 async def get_system_history():
-    """Get system metrics history"""
     return system_monitor.get_history()
 
 @api_router.get("/system/prediction")
 async def get_system_prediction():
-    """Get predicted resource usage"""
     return system_monitor.predict_usage()
 
 # Chat Routes
 @api_router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    """Send a message to AI assistant"""
     result = await ai_assistant.chat(
         session_id=request.session_id,
         message=request.message,
@@ -745,7 +828,6 @@ async def chat(request: ChatRequest):
 
 @api_router.get("/chat/history/{session_id}")
 async def get_chat_history(session_id: str, limit: int = 50):
-    """Get chat history for a session"""
     messages = await db.chat_messages.find(
         {'session_id': session_id}, 
         {"_id": 0}
@@ -754,7 +836,6 @@ async def get_chat_history(session_id: str, limit: int = 50):
 
 @api_router.delete("/chat/history/{session_id}")
 async def clear_chat_history(session_id: str):
-    """Clear chat history for a session"""
     await db.chat_messages.delete_many({'session_id': session_id})
     if session_id in ai_assistant.conversation_cache:
         del ai_assistant.conversation_cache[session_id]
@@ -763,7 +844,6 @@ async def clear_chat_history(session_id: str):
 # Code Assistant Routes
 @api_router.post("/code/analyze")
 async def analyze_code(request: CodeAnalyzeRequest):
-    """Analyze code with AI"""
     return await code_assistant.analyze_code(
         code=request.code,
         language=request.language,
@@ -772,7 +852,6 @@ async def analyze_code(request: CodeAnalyzeRequest):
 
 @api_router.post("/code/assist")
 async def assist_code(request: AICodeAssistRequest):
-    """Get AI code assistance"""
     return await code_assistant.assist_code(
         prompt=request.prompt,
         code_context=request.code_context,
@@ -781,12 +860,10 @@ async def assist_code(request: AICodeAssistRequest):
 
 @api_router.get("/code/templates/{language}")
 async def get_code_templates(language: str):
-    """Get code templates for a language"""
     return code_assistant.get_templates(language)
 
 @api_router.post("/code/execute")
 async def execute_code(request: CodeExecuteRequest):
-    """Execute code (Python only for safety)"""
     if request.language.lower() != 'python':
         return {"success": False, "output": "Apenas Python é suportado para execução"}
     
@@ -818,22 +895,59 @@ async def execute_code(request: CodeExecuteRequest):
     except Exception as e:
         return {"success": False, "output": str(e)}
 
+# FOFA Routes (F22)
+@api_router.post("/f22/search")
+async def f22_search(request: FOFASearchRequest):
+    """Execute FOFA search"""
+    return await fofa_engine.search(
+        query=request.query,
+        page=request.page,
+        size=request.size,
+        fields=request.fields
+    )
+
+@api_router.get("/f22/host/{host}")
+async def f22_host_info(host: str):
+    """Get host information"""
+    return await fofa_engine.get_host_info(host)
+
+@api_router.post("/f22/stats")
+async def f22_stats(request: FOFASearchRequest):
+    """Get statistics for a query"""
+    return await fofa_engine.get_stats(request.query)
+
+@api_router.get("/f22/templates")
+async def f22_templates():
+    """Get FOFA query templates"""
+    return fofa_engine.get_query_templates()
+
+@api_router.get("/f22/history")
+async def f22_history():
+    """Get scan history"""
+    scans = await db.fofa_scans.find({}, {"_id": 0}).sort('timestamp', -1).limit(50).to_list(50)
+    return scans
+
+@api_router.get("/f22/status")
+async def f22_status():
+    """Get FOFA connection status"""
+    return {
+        "configured": bool(FOFA_EMAIL and FOFA_API_KEY),
+        "email": FOFA_EMAIL[:3] + "***" if FOFA_EMAIL else None
+    }
+
 # Automation Routes
 @api_router.get("/automation/rules")
 async def get_automation_rules():
-    """Get all automation rules"""
     rules = await db.automation_rules.find({}, {"_id": 0}).to_list(100)
     return rules
 
 @api_router.post("/automation/rules")
 async def create_automation_rule(rule: AutomationRuleCreate):
-    """Create a new automation rule"""
     new_rule = await automation_engine.add_rule(rule)
     return new_rule
 
 @api_router.delete("/automation/rules/{rule_id}")
 async def delete_automation_rule(rule_id: str):
-    """Delete an automation rule"""
     success = await automation_engine.delete_rule(rule_id)
     if not success:
         raise HTTPException(status_code=404, detail="Rule not found")
@@ -841,7 +955,6 @@ async def delete_automation_rule(rule_id: str):
 
 @api_router.get("/automation/alerts")
 async def get_alerts(limit: int = 50, unresolved_only: bool = False):
-    """Get system alerts"""
     query = {}
     if unresolved_only:
         query['resolved'] = False
@@ -850,7 +963,6 @@ async def get_alerts(limit: int = 50, unresolved_only: bool = False):
 
 @api_router.put("/automation/alerts/{alert_id}/resolve")
 async def resolve_alert(alert_id: str):
-    """Mark an alert as resolved"""
     result = await db.system_alerts.update_one(
         {'id': alert_id},
         {'$set': {'resolved': True}}
@@ -862,7 +974,6 @@ async def resolve_alert(alert_id: str):
 # Settings Routes
 @api_router.get("/settings")
 async def get_settings():
-    """Get user settings"""
     settings = await db.settings.find_one({}, {"_id": 0})
     if not settings:
         default = SettingsModel()
@@ -872,7 +983,6 @@ async def get_settings():
 
 @api_router.put("/settings")
 async def update_settings(settings: SettingsModel):
-    """Update user settings"""
     await db.settings.update_one(
         {},
         {'$set': settings.model_dump()},
@@ -894,9 +1004,8 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def startup_event():
-    """Initialize on startup"""
     await automation_engine.load_rules()
-    logger.info("ARAOS 2.0 ULTRA initialized successfully!")
+    logger.info("ARAOS 12 initialized successfully!")
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
