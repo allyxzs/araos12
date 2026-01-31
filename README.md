@@ -183,7 +183,7 @@ O sistema inclui:
 
 ## 📄 Licença
 
-MIT License - Livre para uso pessoal e comercial.
+MIT License - Livre para uso pessoal e PROIBIDO para uso comercial.
 
 ---
 
