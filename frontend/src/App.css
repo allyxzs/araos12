@@ -20,86 +20,98 @@ body {
   overflow-x: hidden;
 }
 
-/* Card Glass Effect */
-.card-glass {
-  background: rgba(10, 10, 15, 0.85);
+/* Glass Card - Base */
+.glass-card {
+  background: rgba(8, 8, 12, 0.85);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: 
-    0 4px 30px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
 }
 
-.card-glass:hover {
+.glass-card:hover {
   border-color: rgba(255, 255, 255, 0.1);
 }
 
-/* Background Effects */
+/* Background Effects - Apply to entire page */
+.effect-glass {
+  position: relative;
+}
+
 .effect-glass::before {
   content: '';
   position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(30px);
   -webkit-backdrop-filter: blur(30px);
   z-index: -1;
+  pointer-events: none;
+}
+
+.effect-liquid-glass {
+  position: relative;
 }
 
 .effect-liquid-glass::before {
   content: '';
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.05) 0%,
-    rgba(255, 255, 255, 0.02) 50%,
-    rgba(0, 0, 0, 0.3) 100%
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0.01) 50%,
+    rgba(0, 0, 0, 0.2) 100%
   );
-  backdrop-filter: blur(40px) saturate(180%);
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  backdrop-filter: blur(40px) saturate(150%);
+  -webkit-backdrop-filter: blur(40px) saturate(150%);
   z-index: -1;
+  pointer-events: none;
+}
+
+.effect-blur {
+  position: relative;
 }
 
 .effect-blur::before {
   content: '';
   position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.7);
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(60px);
   -webkit-backdrop-filter: blur(60px);
   z-index: -1;
+  pointer-events: none;
+}
+
+.effect-gradient {
+  position: relative;
 }
 
 .effect-gradient::before {
   content: '';
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   background: linear-gradient(
     180deg,
-    rgba(0, 0, 0, 0.9) 0%,
-    rgba(10, 10, 30, 0.8) 50%,
-    rgba(0, 0, 0, 0.9) 100%
+    rgba(0, 0, 0, 0.85) 0%,
+    rgba(5, 5, 20, 0.7) 50%,
+    rgba(0, 0, 0, 0.85) 100%
   );
   z-index: -1;
-}
-
-.effect-noise::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.8);
-  z-index: -1;
-}
-
-.effect-noise::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-  opacity: 0.03;
   pointer-events: none;
-  z-index: -1;
 }
 
 /* Scrollbar */
@@ -110,7 +122,6 @@ body {
 
 ::-webkit-scrollbar-track {
   background: rgba(0, 0, 0, 0.3);
-  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -122,42 +133,10 @@ body {
   background: rgba(100, 100, 100, 0.6);
 }
 
-.custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(0, 255, 0, 0.2);
-  border-radius: 2px;
-}
-
 /* Selection */
 ::selection {
   background: rgba(0, 255, 0, 0.3);
   color: white;
-}
-
-/* Animations */
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 20px rgba(0, 255, 0, 0.3); }
-  50% { box-shadow: 0 0 40px rgba(0, 255, 0, 0.6); }
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 2s ease-in-out infinite;
-}
-
-.animate-float {
-  animation: float 3s ease-in-out infinite;
 }
 
 /* Input Focus */
@@ -176,157 +155,54 @@ button:active {
 
 /* Monaco Editor */
 .monaco-editor {
-  border-radius: 12px !important;
+  border-radius: 8px !important;
 }
 
-.monaco-editor .margin {
-  background: transparent !important;
+/* Animation */
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
 }
 
-/* Radar Canvas */
-canvas {
-  image-rendering: pixelated;
+.animate-pulse {
+  animation: pulse 2s ease-in-out infinite;
 }
 
-/* Glow Effects */
-.glow-green {
-  box-shadow: 0 0 30px rgba(0, 255, 0, 0.4);
+/* Ensure content is above background effects */
+.relative.z-10 {
+  position: relative;
+  z-index: 10;
 }
 
-.text-glow {
-  text-shadow: 0 0 10px currentColor;
+/* Status bar should be above everything */
+.z-50 {
+  z-index: 50;
 }
 
-/* Status Indicator Ping */
-@keyframes ping {
-  75%, 100% {
-    transform: scale(2);
-    opacity: 0;
-  }
+/* Modal backdrop */
+.fixed.inset-0 {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
 }
 
-.animate-ping-slow {
-  animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+/* Smooth transitions for background */
+body, .effect-glass::before, .effect-liquid-glass::before, .effect-blur::before, .effect-gradient::before {
+  transition: background 0.3s ease;
 }
 
-/* Reduced Motion */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
-/* Focus Visible */
+/* Focus visible */
 *:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
-/* Liquid Glass Card */
-.liquid-glass {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.1) 0%,
-    rgba(255, 255, 255, 0.05) 40%,
-    rgba(255, 255, 255, 0.02) 60%,
-    rgba(0, 0, 0, 0.1) 100%
-  );
-  backdrop-filter: blur(25px) saturate(200%);
-  -webkit-backdrop-filter: blur(25px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 
-    0 8px 32px rgba(0, 0, 0, 0.3),
-    inset 0 2px 4px rgba(255, 255, 255, 0.1),
-    inset 0 -2px 4px rgba(0, 0, 0, 0.2);
-}
-
-/* Frosted Glass */
-.frosted-glass {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-/* Neon Glow */
-.neon-glow {
-  box-shadow: 
-    0 0 5px currentColor,
-    0 0 10px currentColor,
-    0 0 20px currentColor,
-    0 0 40px currentColor;
-}
-
-/* Grid Pattern */
-.grid-pattern {
-  background-image: 
-    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-  background-size: 50px 50px;
-}
-
-/* Scan Line */
-@keyframes scanline {
-  0% { transform: translateY(-100%); }
-  100% { transform: translateY(100vh); }
-}
-
-.scanline::after {
-  content: '';
-  position: absolute;
-  width: 100%;
-  height: 4px;
-  background: linear-gradient(90deg, transparent, rgba(0, 255, 0, 0.3), transparent);
-  animation: scanline 4s linear infinite;
-}
-
-/* Tooltip */
-[data-tooltip] {
-  position: relative;
-}
-
-[data-tooltip]::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 12px;
-  background: rgba(0, 0, 0, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  font-size: 12px;
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  transition: all 0.2s;
-  z-index: 100;
-}
-
-[data-tooltip]:hover::after {
-  opacity: 1;
-  visibility: visible;
-}
-
-/* Print Styles */
-@media print {
-  body {
-    background: white;
-    color: black;
-  }
-  
-  .card-glass {
-    background: white;
-    border: 1px solid #ddd;
-    backdrop-filter: none;
-  }
-}
-
-/* High Resolution Support */
-@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
-  .card-glass {
-    border-width: 0.5px;
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
