@@ -1,202 +1,188 @@
-# ARAOS 12 - Sistema Operacional com Inteligência Artificial
+# 🖥️ ARAOS 12 — 12.1.0
 
-<div align="center">
+<p align="center">
+  <img src="https://img.shields.io/badge/ARAOS_12-12.1.0-00ff00?style=for-the-badge" alt="ARAOS 12 12.1.0">
+  <img src="https://img.shields.io/badge/Python-3.11+-3776ab?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/FastAPI-0.110-009688?style=for-the-badge&logo=fastapi" alt="FastAPI 0.110">
+  <img src="https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react" alt="React 18">
+  <img src="https://img.shields.io/badge/Modo_local-sem_servicos_externos-00ff00?style=for-the-badge" alt="Modo local sem serviços externos">
+</p>
 
-![ARAOS 12](https://img.shields.io/badge/ARAOS-12.0.0-00ff00?style=for-the-badge)
-![ARA](https://img.shields.io/badge/Assistente-ARA-purple?style=for-the-badge)
-![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react)
-![FastAPI](https://img.shields.io/badge/FastAPI-Latest-009688?style=for-the-badge&logo=fastapi)
-![MongoDB](https://img.shields.io/badge/MongoDB-Latest-47A248?style=for-the-badge&logo=mongodb)
+<p align="center">
+  <b>Sistema operacional com IA, radar F22, webcams ao vivo e IDE — que agora roda com zero serviços externos.</b>
+</p>
 
-**Um sistema operacional moderno com IA integrada, radar de reconhecimento F22 e webcams ao vivo de todo o mundo.**
-
-</div>
+<p align="center">
+  <img src="assets/demo.gif" alt="ARAOS 12.1.0 em funcionamento" width="640">
+</p>
 
 ---
 
-## ✨ Funcionalidades
+## ✨ O que mudou na 12.1.0
 
-### 🤖 ARA - Assistente de IA
-- Assistente inteligente alimentada por GPT-4o
+| Antes (12.0.0) | Agora (12.1.0) |
+|---|---|
+| O backend **nem importava** sem `MONGO_URL` — caía com `KeyError` antes de qualquer rota existir | Sobe com **zero serviços externos**: sem MongoDB usa armazenamento em memória; sem chave de LLM, a ARA responde em modo local |
+| Sem `EMERGENT_LLM_KEY`, nem o import passava | A chave é opcional: com ela, GPT-4o-mini; sem ela, assistente local com o status real do sistema |
+| Logout era só cosmético: o token continuava válido por 30 dias | Logout **invalida o token** de verdade no servidor |
+| Senhas com SHA-256 sem salt | **bcrypt** com salt (senhas antigas entram normalmente e migram sozinhas no login) |
+| IDE carregava o Monaco de um CDN e travava em "Loading..." sem internet | Monaco **local** (do `node_modules`): a IDE funciona offline |
+| `requirements.txt` com 86 pacotes (boto3, pandas, mypy, black...) | Só as 13 dependências reais |
+| Nenhum teste | **33 testes** de backend + CI no GitHub |
+| Título "Emergent | Fullstack App" + selo e rastreamento do Emergent | Título **ARAOS 12**, sem selo nem telemetria de terceiros |
+| `.env.example` ignorado pelo `.gitignore` | Modelo de configuração versionado (`.env.example` no backend e no frontend) |
+
+---
+
+## 🖥️ Funcionalidades
+
+### 🤖 ARA — Assistente de IA
+- Chat com memória de conversas (por usuário, ou anônimo como "Visitante")
 - Análise de sentimento e sugestões contextuais
-- Conhecimento sobre o sistema e capacidades
-- Respostas em português brasileiro
+- Pesquisa na internet, status do sistema, webcams, F22 e código
+- **Modo local** (sem chave): responde com dados reais do sistema — CPU, memória, disco, processos e uptime
 
 ### 📊 Dashboard de Monitoramento
-- Monitoramento de CPU, RAM e Disco em tempo real
-- Gráficos interativos com histórico
-- Previsões de uso com IA
-- Lista de processos ativos
+- CPU, RAM, disco e processos em tempo real, com gráfico de histórico
+- Previsão de uso com tendência (subindo / estável / caindo)
+- Atualização automática a cada 3 segundos
 
-### 🎯 F22 RECONNAISSANCE
-- **Radar Militar Verde** animado estilo aeroporto
-- **Scanner FOFA** integrado para mapeamento de infraestrutura
-- **22 Templates de Busca** (servidores, câmeras, databases, etc.)
-- **20 Webcams Globais** ao vivo:
-  - SkylineWebcams (Brasil)
-  - EarthCam (EUA, Europa)
-  - Windy (Mundo todo)
-- Filtros por categoria e país
-- Export de resultados em JSON
+### 🎯 F22 — Scanner de Infraestrutura
+- Radar militar verde animado, estilo aeroporto
+- Busca FOFA com 15 templates (Apache, Nginx, SSH, MySQL, MongoDB, Redis, Jenkins, Kubernetes, Docker...)
+- Export de resultados e cópia de `ip:porta` com um clique
+- Precisa de login + credenciais FOFA (configuradas na interface)
 
-### 💻 IDE Integrado
-- Editor Monaco (VS Code)
-- Suporte a Python e JavaScript
-- Execução de código em sandbox
-- Análise de código com IA
-- Assistente de programação
+### 🎥 Webcams ao Vivo
+- **30 câmeras** no catálogo: Copacabana, Avenida Paulista, Times Square, Torre Eiffel, Shibuya, Monte Fuji e mais
+- Busca por cidade/país/local, filtro por categoria e país
+- Cada cartão abre a câmera no site de origem
+
+### 💻 IDE Integrada
+- Editor Monaco (VS Code) com syntax highlighting, Python e JavaScript
+- Execução de Python no servidor com sandbox: padrões perigosos bloqueados (`os.system`, `eval`, `exec`, `open`...)
+- Análise de código (formatação, linhas longas, docstrings, `print` vs `logging`)
 
 ### ⚡ Automação
-- Regras inteligentes baseadas em métricas
-- Alertas automáticos do sistema
-- Condições: CPU, RAM, Disco, Processos
-- Ações: Notificações, Limpeza automática
+- Regras por métrica (ex.: CPU acima de 80% → notificar), por usuário
+- Criar, listar e excluir pela interface
 
-### 🎨 Personalização Completa
-- **10 cores predefinidas** + cor personalizada
-- **Wallpaper** via URL (até 4K) ou upload
-- **Efeitos de fundo**:
-  - Vidro Fosco
-  - Liquid Glass
-  - Blur Intenso
-  - Gradiente
-  - Noise
+### 🎨 Personalização
+- 10 cores de tema + efeitos de fundo (Vidro Fosco, Liquid Glass, Blur, Gradiente)
+- Wallpaper por URL, salvo por usuário
+- A aba Config mostra a versão e o modo em que o servidor está rodando
 
 ---
 
-## 🚀 Tecnologias
+## 📸 Prints reais
 
-| Frontend | Backend | Database | IA |
-|----------|---------|----------|-----|
-| React 18 | FastAPI | MongoDB | GPT-4o |
-| Tailwind CSS | Pydantic | Motor (async) | Emergent API |
-| Framer Motion | psutil | - | - |
-| Recharts | httpx | - | - |
-| Monaco Editor | OpenAI SDK | - | - |
+| Dashboard com dados ao vivo | Webcams — 30 câmeras |
+|---|---|
+| ![Dashboard](assets/print-dashboard.png) | ![Webcams](assets/print-webcams.png) |
+
+| ARA local respondendo com o status real | F22 — radar e templates |
+|---|---|
+| ![Chat com a ARA](assets/print-chat.png) | ![F22](assets/print-f22.png) |
+
+| IDE com Monaco local e execução | Config — 12.1.0, modo local |
+|---|---|
+| ![IDE](assets/print-ide.png) | ![Configurações](assets/print-settings.png) |
 
 ---
 
-## 📦 Instalação
+## 🚀 Como rodar
 
-### Pré-requisitos
-- Node.js 18+
-- Python 3.10+
-- MongoDB
-- Chave Emergent LLM (para IA)
-- Credenciais FOFA (opcional, para F22)
-
-### Backend
+### Modo local (nada para instalar além do básico)
 
 ```bash
+# Backend
 cd backend
 pip install -r requirements.txt
+uvicorn server:app --host 127.0.0.1 --port 8001
 
-# Configurar .env
-MONGO_URL="mongodb://localhost:27017"
-DB_NAME="araos_db"
-EMERGENT_LLM_KEY="sua-chave-aqui"
-FOFA_EMAIL="seu-email@exemplo.com"
-FOFA_API_KEY="sua-api-key"
-
-# Iniciar
-uvicorn server:app --host 0.0.0.0 --port 8001
+# Frontend (em outro terminal)
+cd frontend
+npm install
+npm start
 ```
 
-### Frontend
+Abra http://localhost:3000. Sem MongoDB, sem chave de LLM: os dados ficam em memória (somem ao reiniciar) e a ARA responde em modo local.
+
+### Modo completo (MongoDB + IA)
+
+```bash
+# Backend — copie o modelo e preencha
+cp backend/.env.example backend/.env
+# MONGO_URL=mongodb://localhost:27017
+# EMERGENT_LLM_KEY=sua-chave-aqui
+
+# Frontend (opcional — sem ele, usa http://localhost:8001)
+cp frontend/.env.example frontend/.env
+```
+
+Com `MONGO_URL`, os dados passam a persistir no MongoDB. Com `EMERGENT_LLM_KEY`, a ARA usa o GPT-4o-mini com pesquisa e memória completa. O endpoint `GET /api/status` mostra em qual modo o servidor está.
+
+### Build de produção do frontend
 
 ```bash
 cd frontend
-yarn install
-
-# Configurar .env
-REACT_APP_BACKEND_URL="http://localhost:8001"
-
-# Iniciar
-yarn start
+npm run build   # gera a pasta build/ (o CI faz isso a cada push)
 ```
 
 ---
 
-## 🌍 Webcams Disponíveis
+## 🧪 Testes
 
-| País | Cidade | Local |
-|------|--------|-------|
-| 🇧🇷 Brasil | Rio de Janeiro | Copacabana |
-| 🇧🇷 Brasil | São Paulo | Avenida Paulista |
-| 🇧🇷 Brasil | Florianópolis | Praia |
-| 🇺🇸 EUA | New York | Times Square |
-| 🇺🇸 EUA | Las Vegas | Strip |
-| 🇺🇸 EUA | Miami | Beach |
-| 🇬🇧 UK | London | Abbey Road |
-| 🇫🇷 França | Paris | Torre Eiffel |
-| 🇯🇵 Japão | Tokyo | Shibuya |
-| 🇯🇵 Japão | Fujinomiya | Monte Fuji |
-| 🇦🇺 Austrália | Sydney | Opera House |
-| 🇮🇹 Itália | Rome | Trevi Fountain |
-| 🇮🇹 Itália | Venice | Grand Canal |
-| 🇪🇸 Espanha | Barcelona | Sagrada Familia |
-| 🇳🇱 Holanda | Amsterdam | Canal |
-| 🇩🇪 Alemanha | Berlin | Brandenburg Gate |
-| 🇦🇪 UAE | Dubai | Burj Khalifa |
-| 🇮🇸 Islândia | Reykjavik | Northern Lights |
-| 🇮🇪 Irlanda | Dublin | Temple Bar |
-| 🇺🇸 EUA | Niagara Falls | Cataratas |
+```bash
+cd backend
+python -m pytest tests/ -q
+```
+
+**33 testes**, todos em modo local (sem MongoDB e sem LLM): rotas públicas, webcams, sistema, cadastro/login, logout com invalidação do token, migração de senha legada SHA-256 → bcrypt, chat local, execução e análise de código, configurações e regras de automação.
+
+O CI (`.github/workflows/ci.yml`) roda os testes de backend no Python 3.11 e 3.12 e o build do frontend no Node 20 a cada push.
 
 ---
 
-## 🔍 Templates F22
+## 🗂️ Estrutura
 
-- Apache/Nginx Servers
-- SSH/FTP/RDP Services
-- MySQL/MongoDB/Redis Databases
-- Webcams & IP Cameras
-- RTSP Streams
-- Routers & Network Devices
-- Jenkins/Kubernetes/Docker
-- Industrial Control (SCADA)
-- Smart TVs & IoT
-- NAS Devices
-
----
-
-## 📸 Screenshots
-
-O sistema inclui:
-- Dashboard com métricas animadas
-- Radar militar verde com efeito de varredura
-- Grid de webcams com preview ao vivo
-- Chat com ARA (estilo iMessage)
-- IDE com syntax highlighting
-- Configurações com preview de cores
+```
+araos12/
+├── backend/
+│   ├── server.py        # FastAPI: auth, chat, F22, webcams, IDE, automação
+│   ├── store.py         # Armazenamento em memória (quando não há MongoDB)
+│   ├── ara_local.py     # ARA local + revisão de código sem LLM
+│   ├── requirements.txt # Só as dependências reais
+│   ├── .env.example     # Modelo de configuração
+│   └── tests/           # 33 testes (pytest + TestClient)
+├── frontend/
+│   ├── src/App.js       # App React: 7 abas (Dashboard, Webcams, F22, ARA, IDE, Auto, Config)
+│   ├── src/components/ui/  # Componentes shadcn/ui
+│   └── .env.example     # URL do backend (opcional)
+└── ARAOS_original.txt   # Especificação original do projeto (preservada)
+```
 
 ---
 
-## 🔐 Segurança
+## 📝 Notas honestas
 
-- Execução de código em sandbox isolado
-- Validação de padrões perigosos no código
-- Sanitização de inputs
-- CORS configurável
-- Timeout em execuções
+- **Modo local ≠ IA completa.** Sem a chave, a ARA responde com regras e dados reais do sistema — não gera texto aberto nem pesquisa na internet. A geração de código com IA também precisa da chave; sem ela, a análise é determinística (formatação e boas práticas).
+- **F22 precisa de conta FOFA.** Sem credenciais, os templates e o radar aparecem, mas a busca devolve erro explicando o que falta.
+- **Webcams abrem no site de origem.** Os cartões mostram o catálogo; o vídeo ao vivo é do SkylineWebcams, EarthCam, Windy ou NPS.
+- **Execução de código é Python, com sandbox.** Padrões perigosos são bloqueados, há timeout de 10 s e o arquivo temporário é removido até em caso de timeout.
+- **Dados em memória somem ao reiniciar** no modo local. Para persistir, configure o MongoDB.
+- O `ARAOS_original.txt` e o `test_result.md` do Emergent foram preservados como história do projeto.
 
 ---
 
 ## 📄 Licença
 
-MIT License - Livre para uso pessoal e PROIBIDO para uso comercial.
-
----
-
-## 👨‍💻 Desenvolvido com
-
-- **Plataforma**: Emergent Agent
-- **IA**: GPT-4o via Emergent API
-- **F22 Engine**: FOFA API
+MIT License — livre para uso pessoal e proibido para uso comercial.
 
 ---
 
 <div align="center">
 
-**ARAOS 12** - *O futuro dos sistemas operacionais é agora.*
+**ARAOS 12.1.0** — *o sistema que finalmente roda sozinho.*
 
 </div>
