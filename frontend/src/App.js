@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, createContext, useContext } from "react";
+import React, { useState, useEffect, useRef, useCallback, createContext, useContext } from "react";
 import "@/App.css";
 import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
@@ -34,15 +34,7 @@ const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem('token'));
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (token) {
-      fetchUser();
-    } else {
-      setLoading(false);
-    }
-  }, [token]);
-
-  const fetchUser = async () => {
+  const fetchUser = useCallback(async () => {
     try {
       const response = await axios.get(`${API}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -55,7 +47,15 @@ const AuthProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    if (token) {
+      fetchUser();
+    } else {
+      setLoading(false);
+    }
+  }, [token, fetchUser]);
 
   const login = async (email, password) => {
     const response = await axios.post(`${API}/auth/login`, { email, password });
@@ -570,12 +570,7 @@ const WebcamsComponent = ({ primaryColor }) => {
   const [countries, setCountries] = useState([]);
   const [selectedWebcam, setSelectedWebcam] = useState(null);
 
-  useEffect(() => {
-    loadFilters();
-    loadWebcams();
-  }, []);
-
-  const loadFilters = async () => {
+  const loadFilters = useCallback(async () => {
     try {
       const [catRes, countryRes] = await Promise.all([
         axios.get(`${API}/webcams/categories`),
@@ -586,9 +581,9 @@ const WebcamsComponent = ({ primaryColor }) => {
     } catch (error) {
       console.error(error);
     }
-  };
+  }, []);
 
-  const loadWebcams = async () => {
+  const loadWebcams = useCallback(async () => {
     try {
       const params = new URLSearchParams();
       if (searchQuery) params.append('query', searchQuery);
@@ -599,12 +594,16 @@ const WebcamsComponent = ({ primaryColor }) => {
     } catch (error) {
       console.error(error);
     }
-  };
+  }, [searchQuery, selectedCategory, selectedCountry]);
+
+  useEffect(() => {
+    loadFilters();
+  }, [loadFilters]);
 
   useEffect(() => {
     const debounce = setTimeout(loadWebcams, 300);
     return () => clearTimeout(debounce);
-  }, [searchQuery, selectedCategory, selectedCountry]);
+  }, [loadWebcams]);
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
@@ -1141,16 +1140,16 @@ const AutomationComponent = ({ primaryColor }) => {
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({ name: '', condition_type: 'cpu_usage', condition_value: 80, action_type: 'notify' });
 
-  useEffect(() => {
-    if (user) loadRules();
-  }, [user]);
-
-  const loadRules = async () => {
+  const loadRules = useCallback(async () => {
     try {
       const response = await axios.get(`${API}/automation/rules`, { headers: getAuthHeader() });
       setRules(response.data);
     } catch (error) { console.error(error); }
-  };
+  }, [getAuthHeader]);
+
+  useEffect(() => {
+    if (user) loadRules();
+  }, [user, loadRules]);
 
   const createRule = async () => {
     try {

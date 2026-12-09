@@ -5,10 +5,15 @@ que é justamente o modo novo: armazenamento em memória + ARA local.
 """
 
 import os
+import sys
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+
+# Permite rodar os testes de qualquer diretório (o CI roda da raiz do repo).
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 os.environ.pop("MONGO_URL", None)
 os.environ.pop("EMERGENT_LLM_KEY", None)
