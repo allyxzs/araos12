@@ -2,8 +2,8 @@ from fastapi import FastAPI, APIRouter, HTTPException, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import sys
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict, EmailStr
@@ -12,28 +12,55 @@ import uuid
 from datetime import datetime, timezone, timedelta
 import psutil
 import json
-from openai import OpenAI
+import bcrypt
 import httpx
 import base64
 import hashlib
 import secrets
 
+from store import InMemoryDatabase
+from ara_local import local_chat_reply, local_code_review, local_code_assist
+
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ.get('DB_NAME', 'araos_db')]
+# MongoDB é opcional: sem MONGO_URL (ou sem o motor instalado) o app usa
+# um armazenamento em memória e roda com zero serviços externos.
+try:
+    from motor.motor_asyncio import AsyncIOMotorClient
+    HAS_MOTOR = True
+except ImportError:
+    AsyncIOMotorClient = None
+    HAS_MOTOR = False
 
-# OpenAI client with Emergent LLM key
+MONGO_URL = os.environ.get("MONGO_URL")
+if MONGO_URL and HAS_MOTOR:
+    client = AsyncIOMotorClient(MONGO_URL)
+    db = client[os.environ.get('DB_NAME', 'araos_db')]
+    USE_MONGO = True
+else:
+    client = None
+    db = InMemoryDatabase()
+    USE_MONGO = False
+
+# A chave de LLM também é opcional: sem ela, a ARA responde em modo local
+# (status do sistema, webcams, F22, código) sem nenhuma chamada externa.
+try:
+    from openai import OpenAI
+    HAS_OPENAI_SDK = True
+except ImportError:
+    OpenAI = None
+    HAS_OPENAI_SDK = False
+
+EMERGENT_KEY = os.environ.get('EMERGENT_LLM_KEY')
+HAS_LLM = bool(EMERGENT_KEY) and HAS_OPENAI_SDK
 openai_client = OpenAI(
-    api_key=os.environ.get('EMERGENT_LLM_KEY'),
+    api_key=EMERGENT_KEY,
     base_url="https://api.emergentmethods.ai/v1"
-)
+) if HAS_LLM else None
 
 # Create the main app
-app = FastAPI(title="ARAOS 12", version="12.0.0")
+app = FastAPI(title="ARAOS 12", version="12.1.0")
 api_router = APIRouter(prefix="/api")
 security = HTTPBearer(auto_error=False)
 
@@ -124,7 +151,23 @@ class FOFASearchRequest(BaseModel):
 # ===================== AUTH HELPERS =====================
 
 def hash_password(password: str) -> str:
-    return hashlib.sha256(password.encode()).hexdigest()
+    """Hash bcrypt com salt. Senhas antigas (SHA-256 sem salt, da 12.0.0)
+    continuam válidas: verify_password as aceita e as atualiza."""
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+
+def verify_password(password: str, stored: str) -> bool:
+    if stored.startswith("$2b$"):
+        try:
+            return bcrypt.checkpw(password.encode(), stored.encode())
+        except ValueError:
+            return False
+    # Legado 12.0.0: SHA-256 sem salt.
+    return hashlib.sha256(password.encode()).hexdigest() == stored
+
+
+def is_legacy_hash(stored: str) -> bool:
+    return not stored.startswith("$2b$")
 
 def generate_token() -> str:
     return secrets.token_urlsafe(32)
@@ -463,9 +506,9 @@ class ARAAssistant:
         memory = await self.get_user_memory(user_id)
         system_info = system_monitor.get_system_info()
         
-        # Check for web search intent
+        # Check for web search intent (só com LLM: a busca usa o modelo)
         search_keywords = ['pesquise', 'busque', 'procure', 'o que é', 'quem é', 'como funciona', 'me explique', 'pesquisar']
-        needs_search = any(kw in message.lower() for kw in search_keywords)
+        needs_search = HAS_LLM and any(kw in message.lower() for kw in search_keywords)
         
         search_context = ""
         if needs_search:
@@ -523,19 +566,23 @@ DIRETRIZES:
         
         messages.append({"role": "user", "content": message})
         
-        try:
-            response = openai_client.chat.completions.create(
-                model="gpt-4o-mini",
-                messages=messages,
-                max_tokens=1500,
-                temperature=0.7
-            )
-            
-            ai_response = response.choices[0].message.content
-            
-        except Exception as e:
-            logger.error(f"AI Error: {e}")
-            ai_response = f"Olá {username}! 😊 Desculpe, tive um problema momentâneo. Como posso ajudar você?"
+        if not HAS_LLM:
+            # Modo local: resposta determinística, sem nenhuma chamada externa.
+            ai_response = local_chat_reply(message, username, system_info)
+        else:
+            try:
+                response = openai_client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    messages=messages,
+                    max_tokens=1500,
+                    temperature=0.7
+                )
+
+                ai_response = response.choices[0].message.content
+
+            except Exception as e:
+                logger.error(f"AI Error: {e}")
+                ai_response = f"Olá {username}! 😊 Desculpe, tive um problema momentâneo. Como posso ajudar você?"
         
         # Save to memory
         await self.save_memory(user_id, "user", message)
@@ -574,6 +621,9 @@ ara_assistant = ARAAssistant()
 
 class CodeAssistant:
     async def analyze_code(self, code: str, language: str, analysis_type: str) -> Dict:
+        if not HAS_LLM:
+            return local_code_review(code, language, analysis_type)
+
         prompts = {
             'general': f"Analise este código {language} e forneça feedback:",
             'performance': f"Analise performance deste código {language}:",
@@ -600,6 +650,9 @@ class CodeAssistant:
             return {'analysis': f'Erro: {str(e)}', 'issues': [], 'metrics': {}}
     
     async def assist_code(self, prompt: str, code_context: str, language: str) -> Dict:
+        if not HAS_LLM:
+            return local_code_assist(prompt, code_context, language)
+
         try:
             msg = f"Contexto:\n```{language}\n{code_context}\n```\n\n{prompt}" if code_context else prompt
             
@@ -672,9 +725,16 @@ async def register(user_data: UserCreate):
 @api_router.post("/auth/login", response_model=TokenResponse)
 async def login(credentials: UserLogin):
     user = await db.users.find_one({"email": credentials.email})
-    
-    if not user or user["password_hash"] != hash_password(credentials.password):
+
+    if not user or not verify_password(credentials.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
+
+    # Migração transparente: senha antiga (SHA-256) passa a bcrypt no login.
+    if is_legacy_hash(user["password_hash"]):
+        await db.users.update_one(
+            {"id": user["id"]},
+            {"$set": {"password_hash": hash_password(credentials.password)}}
+        )
     
     # Create session
     token = generate_token()
@@ -699,8 +759,11 @@ async def login(credentials: UserLogin):
     )
 
 @api_router.post("/auth/logout")
-async def logout(user: Dict = Depends(require_auth)):
-    # Handled by token invalidation
+async def logout(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    # Invalida o token de verdade: sem isso, o logout era só cosmético e
+    # qualquer token antigo continuava válido por 30 dias.
+    if credentials:
+        await db.sessions.delete_one({"token": credentials.credentials})
     return {"status": "logged out"}
 
 @api_router.get("/auth/me", response_model=UserResponse)
@@ -781,7 +844,21 @@ async def get_webcam(webcam_id: str):
 
 @api_router.get("/")
 async def root():
-    return {"message": "ARAOS 12 - Sistema de Inteligência Artificial", "version": "12.0.0", "assistant": "ARA"}
+    return {"message": "ARAOS 12 - Sistema de Inteligência Artificial", "version": "12.1.0", "assistant": "ARA"}
+
+
+@api_router.get("/status")
+async def status():
+    """Como o servidor está rodando: local (sem serviços externos) ou completo."""
+    return {
+        "name": "ARAOS 12",
+        "version": "12.1.0",
+        "mode": "full" if (USE_MONGO and HAS_LLM) else "local",
+        "mongo": USE_MONGO,
+        "llm": HAS_LLM,
+        "assistant": "gpt-4o-mini" if HAS_LLM else "local",
+        "storage": "mongodb" if USE_MONGO else "memory",
+    }
 
 @api_router.get("/system/info")
 async def get_system_info():
@@ -837,10 +914,10 @@ async def execute_code(request: CodeExecuteRequest):
         with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False) as f:
             f.write(request.code)
             temp_file = f.name
-        
-        result = subprocess.run(['python', temp_file], capture_output=True, text=True, timeout=10)
-        os.unlink(temp_file)
-        
+
+        # sys.executable (o Python deste ambiente), não "python" genérico.
+        result = subprocess.run([sys.executable, temp_file], capture_output=True, text=True, timeout=10)
+
         return {
             "success": result.returncode == 0,
             "output": result.stdout if result.returncode == 0 else result.stderr,
@@ -849,6 +926,10 @@ async def execute_code(request: CodeExecuteRequest):
         return {"success": False, "output": "Timeout: execução excedeu 10 segundos"}
     except Exception as e:
         return {"success": False, "output": str(e)}
+    finally:
+        # Antes, um timeout deixava o arquivo temporário para trás.
+        if 'temp_file' in locals() and os.path.exists(temp_file):
+            os.unlink(temp_file)
 
 # ===================== AUTOMATION ROUTES =====================
 
@@ -948,4 +1029,5 @@ async def startup():
 
 @app.on_event("shutdown")
 async def shutdown():
-    client.close()
+    if client is not None:
+        client.close()

@@ -87,3 +87,6 @@ frontend/node_modules/.cache/default-development/7.pack
 # Environment files
 *.env
 *.env.*
+# ...mas os modelos de configuração fazem parte do repo
+!.env.example
+!**/.env.example

@@ -5,7 +5,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import { 
   LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
-import Editor from '@monaco-editor/react';
+import Editor, { loader } from '@monaco-editor/react';
+import * as monaco from 'monaco-editor';
+// Monaco local (do node_modules) em vez do CDN: a IDE funciona offline.
+// Sem isso, o editor travava em "Loading..." sem acesso à internet.
+loader.config({ monaco });
 import toast, { Toaster } from 'react-hot-toast';
 import { 
   Monitor, Cpu, HardDrive, Activity, MessageSquare, Code, Settings, 
@@ -17,7 +21,7 @@ import {
   LogIn, LogOut, User, Mail, Lock, Key, ExternalLink
 } from 'lucide-react';
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || "http://localhost:8001";
 const API = `${BACKEND_URL}/api`;
 
 // ===================== AUTH CONTEXT =====================
@@ -71,7 +75,16 @@ const AuthProvider = ({ children }) => {
     return user;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    // Invalida o token no servidor (na 12.0.0 o logout era só local e o
+    // token continuava válido por 30 dias).
+    if (token) {
+      try {
+        await axios.post(`${API}/auth/logout`, {}, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+      } catch (error) { /* sem token válido, só limpa o estado local */ }
+    }
     localStorage.removeItem('token');
     setToken(null);
     setUser(null);
@@ -1225,7 +1238,7 @@ const AutomationComponent = ({ primaryColor }) => {
 };
 
 // ===================== SETTINGS =====================
-const SettingsComponent = ({ settings, setSettings, primaryColor, setPrimaryColor, backgroundImage, setBackgroundImage, backgroundEffect, setBackgroundEffect }) => {
+const SettingsComponent = ({ settings, setSettings, primaryColor, setPrimaryColor, backgroundImage, setBackgroundImage, backgroundEffect, setBackgroundEffect, status }) => {
   const { getAuthHeader } = useAuth();
   const [localSettings, setLocalSettings] = useState(settings);
   const [wallpaperUrl, setWallpaperUrl] = useState('');
@@ -1318,8 +1331,9 @@ const SettingsComponent = ({ settings, setSettings, primaryColor, setPrimaryColo
             <Info className="w-4 h-4 text-blue-400" />Sobre
           </h3>
           <div className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-gray-400">Versão</span><span className="text-white">12.0.0</span></div>
-            <div className="flex justify-between"><span className="text-gray-400">Assistente</span><span className="text-white">ARA (GPT-4o)</span></div>
+            <div className="flex justify-between"><span className="text-gray-400">Versão</span><span className="text-white">12.1.0</span></div>
+            <div className="flex justify-between"><span className="text-gray-400">Assistente</span><span className="text-white">{status?.assistant === 'gpt-4o-mini' ? 'ARA (GPT-4o)' : 'ARA (local)'}</span></div>
+            <div className="flex justify-between"><span className="text-gray-400">Modo</span><span className="text-white">{status?.mode === 'full' ? 'Completo' : 'Local (sem serviços externos)'}</span></div>
             <div className="flex justify-between"><span className="text-gray-400">Webcams</span><span className="text-white">30 câmeras</span></div>
           </div>
         </div>
@@ -1342,6 +1356,7 @@ function App() {
   const [primaryColor, setPrimaryColor] = useState('#00ff00');
   const [backgroundImage, setBackgroundImage] = useState('');
   const [backgroundEffect, setBackgroundEffect] = useState('liquid-glass');
+  const [status, setStatus] = useState(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -1371,7 +1386,14 @@ function App() {
         if (response.data.background_effect) setBackgroundEffect(response.data.background_effect);
       } catch (error) { console.error(error); }
     };
+    const loadStatus = async () => {
+      try {
+        const response = await axios.get(`${API}/status`);
+        setStatus(response.data);
+      } catch (error) { console.error(error); }
+    };
     loadSettings();
+    loadStatus();
   }, []);
 
   const getEffectClass = () => {
@@ -1410,7 +1432,7 @@ function App() {
             {activeTab === 'settings' && (
               <SettingsComponent settings={settings} setSettings={setSettings} primaryColor={primaryColor}
                 setPrimaryColor={setPrimaryColor} backgroundImage={backgroundImage} setBackgroundImage={setBackgroundImage}
-                backgroundEffect={backgroundEffect} setBackgroundEffect={setBackgroundEffect} />
+                backgroundEffect={backgroundEffect} setBackgroundEffect={setBackgroundEffect} status={status} />
             )}
           </AnimatePresence>
         </div>
